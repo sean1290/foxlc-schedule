@@ -1,7 +1,7 @@
 /**
  * 폭스러닝센터 — 오늘의 활동 (학생용 화면) 데이터 API
  *
- * '활동 내용' 탭에서 오늘 날짜가 들어 있는 주간 블록을 찾아
+ * 시트의 탭에서 오늘 날짜가 들어 있는 주간 블록을 찾아
  * [연구소 이름, 오늘 칸] 만 그대로 잘라서 JSON으로 돌려줍니다.
  * 글자를 해석하는 일(시간·이름 나누기)은 index.html 이 합니다.
  *
@@ -9,8 +9,13 @@
  *       배포 → 새 배포 → 웹 앱 (실행: 나 / 액세스: 모든 사용자)
  */
 
-var SCHEDULE_SPREADSHEET_ID = '1Q1F7Hda6fglcwuvLKCP9S3Xf2PiwQHyp9p1iCekI2Mg';
-var SCHEDULE_SHEET_NAME = '활동 내용';
+// 화면마다 읽는 시트 (주소 뒤 ?src= 로 고름)
+var SCHEDULE_SOURCES = {
+  // 기본 화면 (/) — 2026년 폭스러닝센터 OS
+  '':       { id: '1Q1F7Hda6fglcwuvLKCP9S3Xf2PiwQHyp9p1iCekI2Mg', sheet: '활동 내용' },
+  // 겨울방학 화면 (/winter/) — [내부 문서] 2027 겨울 방학 클래스
+  'winter': { id: '1MCDxG4AlheUJyunskOmBSnVxWPw9vnJjK4c40qybHW4', sheet: '일일 활동 스케줄' }
+};
 var SCHEDULE_CACHE_SECONDS = 30;
 
 // 튼튼: 학생이 화면에서 이름을 끌어 고른 시간을 저장하는 탭 (없으면 처음 저장할 때 만들어요)
@@ -19,29 +24,33 @@ var TUNTEUN_SLOTS = { '16:00~16:30': true, '16:30~17:00': true, '': true };
 
 function doGet(e) {
   var p = (e && e.parameter) || {};
-  var ss = SpreadsheetApp.openById(SCHEDULE_SPREADSHEET_ID);
+  var src = Object.prototype.hasOwnProperty.call(SCHEDULE_SOURCES, p.src || '') ? (p.src || '') : null;
+  if (src === null) return json_({ status: 'error', message: '알 수 없는 시트예요: ' + p.src });
+  var source = SCHEDULE_SOURCES[src];
+  var ss = SpreadsheetApp.openById(source.id);
   var tz = ss.getSpreadsheetTimeZone() || 'Asia/Seoul';
   var date = /^\d{4}-\d{2}-\d{2}$/.test(p.date || '')
     ? p.date
     : Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
 
-  if (p.action === 'tunteun') {
+  if (p.action === 'tunteun' && src === '') {
     return json_(moveTunteun_(ss, tz, date, p.name, p.slot));
   }
 
   var cache = CacheService.getScriptCache();
-  var key = 'schedule:' + date;
+  var key = 'schedule:' + src + ':' + date;
   var body = p.fresh ? null : cache.get(key);
   if (!body) {
     var result;
     try {
-      var sheet = ss.getSheetByName(SCHEDULE_SHEET_NAME);
-      if (!sheet) throw new Error("'" + SCHEDULE_SHEET_NAME + "' 탭을 찾을 수 없어요");
+      var sheet = ss.getSheetByName(source.sheet);
+      if (!sheet) throw new Error("'" + source.sheet + "' 탭을 찾을 수 없어요");
       result = sliceDay_(sheet.getDataRange().getDisplayValues(), date);
       result.status = 'ok';
     } catch (err) {
       result = { status: 'error', message: String(err && err.message || err) };
     }
+    result.src = src;
     result.date = date;
     result.updated = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd'T'HH:mm:ss");
     body = JSON.stringify(result);
@@ -50,7 +59,7 @@ function doGet(e) {
     }
   }
   var obj = JSON.parse(body);
-  if (obj.status === 'ok') {
+  if (obj.status === 'ok' && src === '') {
     try { obj.tunteun = readTunteun_(ss, date); }
     catch (err) { obj.tunteunError = String(err && err.message || err); }
   }
@@ -124,6 +133,9 @@ function sliceDay_(values, date) {
   var month = Number(date.slice(5, 7));
   var day = Number(date.slice(8, 10));
   var dateRe = /(\d{1,2})\s*월\s*(\d{1,2})\s*일/;
+  // 요일까지 적혀 있으면 요일도 맞는 칸만 (예: 2월 주간에 잘못 적힌 '1월 13일 토요일' 건너뛰기)
+  var dow = '일월화수목금토'.charAt(new Date(Number(date.slice(0, 4)), month - 1, day).getDay());
+  var dowRe = /([일월화수목금토])\s*요일|\(\s*([일월화수목금토])\s*\)/;
 
   function isHeaderRow(row) {
     for (var c = 1; c < row.length; c++) {
@@ -136,7 +148,8 @@ function sliceDay_(values, date) {
   for (var r = 0; r < values.length; r++) {
     for (var c = 1; c < values[r].length; c++) {
       var m = dateRe.exec(String(values[r][c]));
-      if (m && Number(m[1]) === month && Number(m[2]) === day) {
+      var w = m && dowRe.exec(String(values[r][c]).slice(m.index + m[0].length));
+      if (m && Number(m[1]) === month && Number(m[2]) === day && (!w || (w[1] || w[2]) === dow)) {
         headerRow = r; col = c;   // 같은 날짜가 여러 번 나오면 가장 아래(최근) 블록
       }
     }
