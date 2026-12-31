@@ -10,7 +10,7 @@ const PAGE = Object.assign({ src: '', base: '', lastKey: 'schedule_last', tunteu
 /* ═══════════ 설정 ═══════════
    schedule.gs 를 웹 앱으로 배포한 주소(…/exec)를 여기에 넣으세요.
    비워 두면 화면에서 한 번 붙여넣을 수 있고, 그 기기에 저장됩니다. */
-const DEFAULT_API_URL = 'https://script.google.com/macros/s/AKfycbyXMkk0wqkinmSP5CSGffLq2bw7LXstFneb02WXfS35QTZdp7f53Ukj_SoRfkuombEk/exec';
+const DEFAULT_API_URL = 'https://script.google.com/macros/s/AKfycbxvd-uFM8kicCOR7a2YVaMhJWXPtpJcg6D_8X-9ygBc2aYDxkPx8nUVALcf5RkTBeNU-Q/exec';
 const REFRESH_MS = 60 * 1000;        // 시트 다시 읽는 간격
 const NAME_RESET_MS = 90 * 1000;     // 이름 선택 자동 해제 (다음 친구를 위해)
 
