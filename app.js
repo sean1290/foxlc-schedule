@@ -72,6 +72,9 @@ const store = {
 };
 const params = new URLSearchParams(location.search);
 if (params.get('api')) store.set('schedule_api', params.get('api'));
+// 예전에 쓰던 웹 앱 주소가 이 기기에 저장돼 있으면 지워요 (코드에 적힌 새 주소를 쓰도록)
+const OLD_API_IDS = ['AKfycbyXMkk0wqkinmSP5CSGffLq2bw7LXstFneb02WXfS35QTZdp7f53Ukj_SoRfkuombEk', 'AKfycbyQ0K2q9VlIOd1K7e88S4TvPRsgk6ngBl6pLBAn6IFoA00oVMcMz7LcCUdxG6SQ37Nd'];
+if (OLD_API_IDS.some(id => (store.get('schedule_api') || '').includes(id))) { try { localStorage.removeItem('schedule_api'); } catch (e) {} }
 const dateOverride = /^\d{4}-\d{2}-\d{2}$/.test(params.get('date') || '') ? params.get('date') : '';
 
 /* ═══════════ 글자 크기 ═══════════ */
@@ -764,6 +767,13 @@ async function load(){
     if (tState.sync) for (const [n, sl] of Object.entries(tState.pending)) sendMove(n, sl);
     store.set(PAGE.lastKey, JSON.stringify(data));
   } catch (err) {
+    // 이 기기에 예전에 직접 넣은 주소가 안 되면, 코드에 적힌 주소로 바꿔서 다시 해 봐요
+    const saved = store.get('schedule_api');
+    if (saved && DEFAULT_API_URL && saved !== DEFAULT_API_URL) {
+      try { localStorage.removeItem('schedule_api'); } catch (e) {}
+      loading = false;
+      return load();
+    }
     state.error = String(err && err.message || err);
     if (/Failed to fetch|NetworkError|Load failed/i.test(state.error)) {
       state.error = '주소에 연결할 수 없어요. 웹 앱 주소(…/exec)가 맞는지, 액세스 권한이 "모든 사용자"인지, 인터넷이 되는지 확인해 주세요.';
